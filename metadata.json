@@ -1,0 +1,6 @@
+{
+  "name": "NavalhaOS",
+  "description": "Plataforma SaaS multi-tenant para gestão de barbearias, profissionais, especialidades, catálogo de serviços, agenda, clientes e métricas operacionais.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,477 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'pablowstl1982@gmail.com'
+      );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function tenantDoc(tenantId) {
+      return get(/databases/$(database)/documents/tenants/$(tenantId));
+    }
+
+    function isTenantOwnerOrAdmin(tenantId) {
+      return exists(/databases/$(database)/documents/tenants/$(tenantId)) && (
+        isAdmin() ||
+        tenantDoc(tenantId).data.ownerUid == request.auth.uid
+      );
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role in ['owner', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTenant(data, tenantId) {
+      return data.keys().hasAll([
+          'tenantId', 'ownerUid', 'name', 'addressStreet', 'addressCity',
+          'addressPostalCode', 'addressCountry', 'phone', 'email', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'tenantId', 'ownerUid', 'name', 'addressStreet', 'addressComplement',
+          'addressCity', 'addressPostalCode', 'addressCountry', 'phone', 'email',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.tenantId is string && data.tenantId == tenantId && data.tenantId.size() >= 3 && data.tenantId.size() <= 64 && isValidId(data.tenantId)
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.addressStreet is string && data.addressStreet.size() >= 3 && data.addressStreet.size() <= 160
+        && isOptionalString(data, 'addressComplement', 100)
+        && data.addressCity is string && data.addressCity.size() >= 2 && data.addressCity.size() <= 80
+        && data.addressPostalCode is string && data.addressPostalCode.size() >= 3 && data.addressPostalCode.size() <= 24
+        && data.addressCountry is string && data.addressCountry.size() >= 2 && data.addressCountry.size() <= 60
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 32
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.status in ['active', 'inactive']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBarber(data, tenantId) {
+      return data.keys().hasAll([
+          'tenantId', 'ownerUid', 'name', 'email', 'phone',
+          'commissionRate', 'specialties', 'experienceLevel', 'active',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'tenantId', 'ownerUid', 'name', 'email', 'phone', 'bio',
+          'commissionRate', 'specialties', 'experienceLevel', 'avatarUrl', 'active',
+          'createdAt', 'updatedAt'
+        ])
+        && data.tenantId is string && data.tenantId == tenantId && isValidId(data.tenantId)
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 32
+        && isOptionalString(data, 'bio', 320)
+        && isOptionalString(data, 'avatarUrl', 300)
+        && data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 100
+        && data.specialties is list && data.specialties.size() >= 1 && data.specialties.size() <= 12
+        && data.specialties[0] is string && data.specialties[0].size() >= 2 && data.specialties[0].size() <= 60
+        && data.experienceLevel in ['Especialista', 'Sénior', 'Master']
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidService(data, tenantId) {
+      return data.keys().hasAll([
+          'tenantId', 'ownerUid', 'name', 'specialtyTag',
+          'durationMinutes', 'priceCents', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'tenantId', 'ownerUid', 'name', 'specialtyTag',
+          'durationMinutes', 'priceCents', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.tenantId is string && data.tenantId == tenantId && isValidId(data.tenantId)
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.specialtyTag is string && data.specialtyTag.size() >= 2 && data.specialtyTag.size() <= 60
+        && data.durationMinutes is number && data.durationMinutes >= 5 && data.durationMinutes <= 360
+        && data.priceCents is number && data.priceCents >= 0 && data.priceCents <= 1000000
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data, tenantId) {
+      return data.keys().hasAll([
+          'tenantId', 'ownerUid', 'name', 'phone', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'tenantId', 'ownerUid', 'name', 'phone', 'email', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.tenantId is string && data.tenantId == tenantId && isValidId(data.tenantId)
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 32
+        && isOptionalString(data, 'email', 160)
+        && isOptionalString(data, 'notes', 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data, tenantId) {
+      return data.keys().hasAll([
+          'tenantId', 'ownerUid', 'barberId', 'barberName', 'clientId', 'clientName',
+          'serviceId', 'serviceName', 'scheduledDate', 'startTime', 'durationMinutes',
+          'priceCents', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'tenantId', 'ownerUid', 'barberId', 'barberName', 'clientId', 'clientName',
+          'serviceId', 'serviceName', 'scheduledDate', 'startTime', 'durationMinutes',
+          'priceCents', 'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.tenantId is string && data.tenantId == tenantId && isValidId(data.tenantId)
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.barberId is string && isValidId(data.barberId)
+        && data.barberName is string && data.barberName.size() >= 2 && data.barberName.size() <= 100
+        && data.clientId is string && isValidId(data.clientId)
+        && data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 100
+        && data.serviceId is string && isValidId(data.serviceId)
+        && data.serviceName is string && data.serviceName.size() >= 2 && data.serviceName.size() <= 100
+        && data.scheduledDate is string && data.scheduledDate.size() == 10 && data.scheduledDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.startTime is string && data.startTime.size() == 5 && data.startTime.matches('^[0-9]{2}:[0-9]{2}$')
+        && data.durationMinutes is number && data.durationMinutes >= 5 && data.durationMinutes <= 360
+        && data.priceCents is number && data.priceCents >= 0 && data.priceCents <= 1000000
+        && data.status in ['scheduled', 'confirmed', 'completed', 'cancelled']
+        && isOptionalString(data, 'notes', 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSaasPlan(data, planId) {
+      return data.keys().hasAll([
+          'planId', 'ownerUid', 'name', 'targetAudience',
+          'priceMonthlyCents', 'priceQuarterlyCents', 'priceAnnualCents',
+          'maxAppointmentsPerMonth', 'maxStaff', 'paymentMethods', 'features',
+          'highlighted', 'active', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'planId', 'ownerUid', 'name', 'targetAudience', 'description',
+          'priceMonthlyCents', 'priceQuarterlyCents', 'priceAnnualCents',
+          'maxAppointmentsPerMonth', 'maxStaff', 'paymentMethods', 'features',
+          'highlighted', 'active', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.planId is string && data.planId == planId && data.planId.size() >= 2 && data.planId.size() <= 64 && isValidId(data.planId)
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.targetAudience is string && data.targetAudience.size() >= 2 && data.targetAudience.size() <= 120
+        && isOptionalString(data, 'description', 320)
+        && data.priceMonthlyCents is number && data.priceMonthlyCents >= 0 && data.priceMonthlyCents <= 10000000
+        && data.priceQuarterlyCents is number && data.priceQuarterlyCents >= 0 && data.priceQuarterlyCents <= 30000000
+        && data.priceAnnualCents is number && data.priceAnnualCents >= 0 && data.priceAnnualCents <= 120000000
+        && data.maxAppointmentsPerMonth is number && data.maxAppointmentsPerMonth >= 0 && data.maxAppointmentsPerMonth <= 1000000
+        && data.maxStaff is number && data.maxStaff >= 0 && data.maxStaff <= 10000
+        && data.paymentMethods is list && data.paymentMethods.size() >= 1 && data.paymentMethods.size() <= 3
+        && data.paymentMethods.hasOnly(['stripe', 'paypal', 'eupago'])
+        && data.features is list && data.features.size() >= 1 && data.features.size() <= 12
+        && data.features[0] is string && data.features[0].size() >= 2 && data.features[0].size() <= 140
+        && data.highlighted is bool
+        && data.active is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: admins ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // --- Collection: saas_plans (Public non-PII pricing catalog; admin/owner managed) ---
+    match /saas_plans/{planId} {
+      allow get: if isValidId(planId) && (existing().active == true || isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+      allow list: if resource.data.active == true || isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(planId)
+        && isValidSaasPlan(incoming(), planId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(planId)
+        && isValidSaasPlan(incoming(), planId)
+        && incoming().planId == existing().planId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'targetAudience', 'description',
+              'priceMonthlyCents', 'priceQuarterlyCents', 'priceAnnualCents',
+              'maxAppointmentsPerMonth', 'maxStaff', 'paymentMethods', 'features',
+              'highlighted', 'active', 'sortOrder', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerified() && isValidId(planId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Collection: users (PII strictly isolated) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().role == 'owner'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // --- Collection: tenants (Barbershops) ---
+    match /tenants/{tenantId} {
+      allow get: if isSignedIn() && isValidId(tenantId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(tenantId)
+        && isValidTenant(incoming(), tenantId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(tenantId)
+        && isValidTenant(incoming(), tenantId)
+        && incoming().tenantId == existing().tenantId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'addressStreet', 'addressComplement', 'addressCity',
+              'addressPostalCode', 'addressCountry', 'phone', 'email',
+              'status', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerified() && isValidId(tenantId) && (existing().ownerUid == request.auth.uid || isAdmin());
+
+      // --- Subcollection: barbers ---
+      match /barbers/{barberId} {
+        allow get: if isSignedIn() && isValidId(tenantId) && isValidId(barberId)
+          && (existing().ownerUid == request.auth.uid || isAdmin())
+          && isTenantOwnerOrAdmin(tenantId);
+        allow list: if isSignedIn()
+          && (resource.data.ownerUid == request.auth.uid || isAdmin())
+          && isTenantOwnerOrAdmin(tenantId);
+        allow create: if isVerified()
+          && isValidId(tenantId) && isValidId(barberId)
+          && isValidBarber(incoming(), tenantId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isTenantOwnerOrAdmin(tenantId)
+          && incoming().ownerUid == tenantDoc(tenantId).data.ownerUid;
+        allow update: if isVerified()
+          && isValidId(tenantId) && isValidId(barberId)
+          && isValidBarber(incoming(), tenantId)
+          && incoming().tenantId == existing().tenantId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isTenantOwnerOrAdmin(tenantId)
+          && (
+            isAdmin() ||
+            (
+              existing().ownerUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'email', 'phone', 'bio', 'commissionRate',
+                'specialties', 'experienceLevel', 'avatarUrl', 'active', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(barberId)
+          && (existing().ownerUid == request.auth.uid || isAdmin())
+          && isTenantOwnerOrAdmin(tenantId);
+      }
+
+      // --- Subcollection: services ---
+      match /services/{serviceId} {
+        allow get: if isSignedIn() && isValidId(tenantId) && isValidId(serviceId)
+          && (existing().ownerUid == request.auth.uid || isAdmin())
+          && isTenantOwnerOrAdmin(tenantId);
+        allow list: if isSignedIn()
+          && (resource.data.ownerUid == request.auth.uid || isAdmin())
+          && isTenantOwnerOrAdmin(tenantId);
+        allow create: if isVerified()
+          && isValidId(tenantId) && isValidId(serviceId)
+          && isValidService(incoming(), tenantId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isTenantOwnerOrAdmin(tenantId)
+          && incoming().ownerUid == tenantDoc(tenantId).data.ownerUid;
+        allow update: if isVerified()
+          && isValidId(tenantId) && isValidId(serviceId)
+          && isValidService(incoming(), tenantId)
+          && incoming().tenantId == existing().tenantId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isTenantOwnerOrAdmin(tenantId)
+          && (
+            isAdmin() ||
+            (
+              existing().ownerUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'specialtyTag', 'durationMinutes', 'priceCents', 'active', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(serviceId)
+          && (existing().ownerUid == request.auth.uid || isAdmin())
+          && isTenantOwnerOrAdmin(tenantId);
+      }
+
+      // --- Subcollection: clients ---
+      match /clients/{clientId} {
+        allow get: if isSignedIn() && isValidId(tenantId) && isValidId(clientId)
+          && (existing().ownerUid == request.auth.uid || isAdmin())
+          && isTenantOwnerOrAdmin(tenantId);
+        allow list: if isSignedIn()
+          && (resource.data.ownerUid == request.auth.uid || isAdmin())
+          && isTenantOwnerOrAdmin(tenantId);
+        allow create: if isVerified()
+          && isValidId(tenantId) && isValidId(clientId)
+          && isValidClient(incoming(), tenantId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isTenantOwnerOrAdmin(tenantId)
+          && incoming().ownerUid == tenantDoc(tenantId).data.ownerUid;
+        allow update: if isVerified()
+          && isValidId(tenantId) && isValidId(clientId)
+          && isValidClient(incoming(), tenantId)
+          && incoming().tenantId == existing().tenantId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isTenantOwnerOrAdmin(tenantId)
+          && (
+            isAdmin() ||
+            (
+              existing().ownerUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'phone', 'email', 'notes', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(clientId)
+          && (existing().ownerUid == request.auth.uid || isAdmin())
+          && isTenantOwnerOrAdmin(tenantId);
+      }
+
+      // --- Subcollection: appointments ---
+      match /appointments/{appointmentId} {
+        allow get: if isSignedIn() && isValidId(tenantId) && isValidId(appointmentId)
+          && (existing().ownerUid == request.auth.uid || isAdmin())
+          && isTenantOwnerOrAdmin(tenantId);
+        allow list: if isSignedIn()
+          && (resource.data.ownerUid == request.auth.uid || isAdmin())
+          && isTenantOwnerOrAdmin(tenantId);
+        allow create: if isVerified()
+          && isValidId(tenantId) && isValidId(appointmentId)
+          && isValidAppointment(incoming(), tenantId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isTenantOwnerOrAdmin(tenantId)
+          && incoming().ownerUid == tenantDoc(tenantId).data.ownerUid
+          && exists(/databases/$(database)/documents/tenants/$(tenantId)/barbers/$(incoming().barberId))
+          && exists(/databases/$(database)/documents/tenants/$(tenantId)/clients/$(incoming().clientId))
+          && exists(/databases/$(database)/documents/tenants/$(tenantId)/services/$(incoming().serviceId));
+        allow update: if isVerified()
+          && isValidId(tenantId) && isValidId(appointmentId)
+          && isValidAppointment(incoming(), tenantId)
+          && incoming().tenantId == existing().tenantId
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isTenantOwnerOrAdmin(tenantId)
+          && (
+            isAdmin() ||
+            (
+              existing().ownerUid == request.auth.uid
+              && existing().status in ['scheduled', 'confirmed']
+              && (
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'barberId', 'barberName', 'serviceId', 'serviceName',
+                  'scheduledDate', 'startTime', 'durationMinutes', 'priceCents',
+                  'notes', 'updatedAt'
+                ])
+              )
+            )
+          );
+        allow delete: if isVerified() && isValidId(tenantId) && isValidId(appointmentId)
+          && (existing().ownerUid == request.auth.uid || isAdmin())
+          && isTenantOwnerOrAdmin(tenantId);
+      }
+    }
+  }
+}

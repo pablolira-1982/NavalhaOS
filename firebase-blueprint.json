@@ -1,0 +1,254 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil do utilizador autenticado na plataforma NavalhaOS.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["owner", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "Tenant": {
+      "title": "Tenant",
+      "description": "Unidade de barbearia isolada por Tenant ID com dados cadastrais e morada completa.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "addressStreet": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "addressComplement": { "type": "string", "maxLength": 100 },
+        "addressCity": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "addressPostalCode": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "addressCountry": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 160 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tenantId",
+        "ownerUid",
+        "name",
+        "addressStreet",
+        "addressCity",
+        "addressPostalCode",
+        "addressCountry",
+        "phone",
+        "email",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Barber": {
+      "title": "Barber",
+      "description": "Profissional de barbearia vinculado a um tenant com especialidades técnicas.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 160 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "bio": { "type": "string", "maxLength": 320 },
+        "commissionRate": { "type": "number" },
+        "specialties": { "type": "array", "description": "Lista limitada (1 a 12) de especialidades do profissional." },
+        "experienceLevel": { "type": "string", "enum": ["Especialista", "Sénior", "Master"] },
+        "avatarUrl": { "type": "string", "maxLength": 300 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tenantId",
+        "ownerUid",
+        "name",
+        "email",
+        "phone",
+        "commissionRate",
+        "specialties",
+        "experienceLevel",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ServiceItem": {
+      "title": "ServiceItem",
+      "description": "Serviço do catálogo da barbearia com preço, duração e especialidade associada.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "specialtyTag": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "durationMinutes": { "type": "number" },
+        "priceCents": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tenantId",
+        "ownerUid",
+        "name",
+        "specialtyTag",
+        "durationMinutes",
+        "priceCents",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Cliente cadastrado na barbearia com contacto e notas de preferência.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tenantId", "ownerUid", "name", "phone", "createdAt", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Marcação na agenda associando cliente, profissional e serviço dentro do tenant.",
+      "type": "object",
+      "properties": {
+        "tenantId": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "barberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "barberName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "serviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "serviceName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "scheduledDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "startTime": { "type": "string", "pattern": "^[0-9]{2}:[0-9]{2}$", "maxLength": 5 },
+        "durationMinutes": { "type": "number" },
+        "priceCents": { "type": "number" },
+        "status": { "type": "string", "enum": ["scheduled", "confirmed", "completed", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tenantId",
+        "ownerUid",
+        "barberId",
+        "barberName",
+        "clientId",
+        "clientName",
+        "serviceId",
+        "serviceName",
+        "scheduledDate",
+        "startTime",
+        "durationMinutes",
+        "priceCents",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Documento de verificação de privilégio administrativo gerido exclusivamente pelo sistema.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedAt"]
+    },
+    "SaasPlan": {
+      "title": "SaasPlan",
+      "description": "Plano de subscrição SaaS em Euros com ciclos mensal, trimestral e anual, quotas de agendamentos/colaboradores e métodos de pagamento.",
+      "type": "object",
+      "properties": {
+        "planId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetAudience": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 320 },
+        "priceMonthlyCents": { "type": "number" },
+        "priceQuarterlyCents": { "type": "number" },
+        "priceAnnualCents": { "type": "number" },
+        "maxAppointmentsPerMonth": { "type": "number" },
+        "maxStaff": { "type": "number" },
+        "paymentMethods": { "type": "array", "description": "Métodos de pagamento suportados (stripe, paypal, eupago)." },
+        "features": { "type": "array", "description": "Lista limitada (1 a 12) de funcionalidades do plano." },
+        "highlighted": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "planId",
+        "ownerUid",
+        "name",
+        "targetAudience",
+        "priceMonthlyCents",
+        "priceQuarterlyCents",
+        "priceAnnualCents",
+        "maxAppointmentsPerMonth",
+        "maxStaff",
+        "paymentMethods",
+        "features",
+        "highlighted",
+        "active",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfis de utilizadores autenticados com PII isolada ao proprietário ou administrador."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Registo de administradores de plataforma (somente leitura para o próprio ou admin)."
+    },
+    "/saas_plans/{planId}": {
+      "schema": { "$ref": "#/entities/SaasPlan" },
+      "description": "Catálogo público de planos SaaS exibidos dinamicamente na landing page e geridos no painel administrativo."
+    },
+    "/tenants/{tenantId}": {
+      "schema": { "$ref": "#/entities/Tenant" },
+      "description": "Coleção principal de barbearias multi-tenant identificadas por tenantId."
+    },
+    "/tenants/{tenantId}/barbers/{barberId}": {
+      "schema": { "$ref": "#/entities/Barber" },
+      "description": "Profissionais e especialidades pertencentes a um tenant específico."
+    },
+    "/tenants/{tenantId}/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/ServiceItem" },
+      "description": "Catálogo de serviços, preços e durações isolados por tenant."
+    },
+    "/tenants/{tenantId}/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Base de clientes isolada por tenant."
+    },
+    "/tenants/{tenantId}/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Agenda de marcações vinculando cliente, profissional e serviço dentro do tenant."
+    }
+  }
+}
